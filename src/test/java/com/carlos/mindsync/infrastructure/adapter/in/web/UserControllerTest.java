@@ -4,6 +4,7 @@ import com.carlos.mindsync.application.port.in.DeleteAccountUseCase;
 import com.carlos.mindsync.application.port.in.GetUserUseCase;
 import com.carlos.mindsync.application.port.in.LoginUseCase;
 import com.carlos.mindsync.application.port.in.RegisterUserUseCase;
+import com.carlos.mindsync.domain.exception.IncorrectPasswordException;
 import com.carlos.mindsync.domain.exception.UserNotFoundException;
 import com.carlos.mindsync.domain.model.User;
 import com.carlos.mindsync.infrastructure.security.SecurityConfig;
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -23,6 +25,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -108,9 +113,12 @@ class UserControllerTest {
 
 	// ---- delete my account
 
+	private static final String PASSWORD_BODY = "{\"password\":\"s3cret-Passw0rd\"}";
+
 	@Test
 	void deleteMe_withoutToken_returns401_andNothingIsDeleted() throws Exception {
-		mockMvc.perform(delete("/api/users/me")).andExpect(status().isUnauthorized());
+		mockMvc.perform(delete("/api/users/me").contentType(MediaType.APPLICATION_JSON).content(PASSWORD_BODY))
+				.andExpect(status().isUnauthorized());
 
 		verifyNoInteractions(deleteAccount);
 	}
@@ -121,25 +129,60 @@ class UserControllerTest {
 
 		mockMvc.perform(delete("/api/users/me").param("id", someoneElse.toString())
 						.header("X-User-Id", someoneElse.toString())
+						.contentType(MediaType.APPLICATION_JSON).content(PASSWORD_BODY)
 						.with(jwt().jwt(token -> token.subject(ANA.id().toString()))))
 				.andExpect(status().isNoContent())
 				.andExpect(content().string(""));
 
-		verify(deleteAccount).delete(ANA.id());
-		verify(deleteAccount, never()).delete(someoneElse);
+		verify(deleteAccount).delete(ANA.id(), "s3cret-Passw0rd");
+		verify(deleteAccount, never()).delete(eq(someoneElse), any());
+	}
+
+	@Test
+	void deleteMe_withAWrongPassword_returns403ProblemDetail_not401() throws Exception {
+		doThrow(new IncorrectPasswordException()).when(deleteAccount).delete(ANA.id(), "wrong-password");
+
+		mockMvc.perform(delete("/api/users/me").contentType(MediaType.APPLICATION_JSON)
+						.content("{\"password\":\"wrong-password\"}")
+						.with(jwt().jwt(token -> token.subject(ANA.id().toString()))))
+				.andExpect(status().isForbidden())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+				.andExpect(jsonPath("$.detail").value("incorrect password"))
+				.andExpect(content().string(not(containsString("wrong-password"))));
+	}
+
+	@Test
+	void deleteMe_withoutBody_returns400_andNothingIsDeleted() throws Exception {
+		mockMvc.perform(delete("/api/users/me").with(jwt().jwt(token -> token.subject(ANA.id().toString()))))
+				.andExpect(status().isBadRequest());
+
+		verifyNoInteractions(deleteAccount);
+	}
+
+	@Test
+	void deleteMe_withABlankPassword_returns400WithTheField_andNothingIsDeleted() throws Exception {
+		mockMvc.perform(delete("/api/users/me").contentType(MediaType.APPLICATION_JSON)
+						.content("{\"password\":\"  \"}")
+						.with(jwt().jwt(token -> token.subject(ANA.id().toString()))))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.errors[0].field").value("password"));
+
+		verifyNoInteractions(deleteAccount);
 	}
 
 	@Test
 	void deleteMe_whenTheAccountIsAlreadyGone_returns404() throws Exception {
-		doThrow(new UserNotFoundException()).when(deleteAccount).delete(ANA.id());
+		doThrow(new UserNotFoundException()).when(deleteAccount).delete(ANA.id(), "s3cret-Passw0rd");
 
-		mockMvc.perform(delete("/api/users/me").with(jwt().jwt(token -> token.subject(ANA.id().toString()))))
+		mockMvc.perform(delete("/api/users/me").contentType(MediaType.APPLICATION_JSON).content(PASSWORD_BODY)
+						.with(jwt().jwt(token -> token.subject(ANA.id().toString()))))
 				.andExpect(status().isNotFound());
 	}
 
 	@Test
 	void thereIsNoEndpointToDeleteAUserById() throws Exception {
 		mockMvc.perform(delete("/api/users/" + UUID.randomUUID())
+						.contentType(MediaType.APPLICATION_JSON).content(PASSWORD_BODY)
 						.with(jwt().jwt(token -> token.subject(ANA.id().toString()))))
 				.andExpect(status().isNotFound());
 

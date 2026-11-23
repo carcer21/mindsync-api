@@ -1,6 +1,7 @@
 package com.carlos.mindsync.infrastructure.adapter.in.web;
 
 import com.carlos.mindsync.domain.exception.EmailAlreadyExistsException;
+import com.carlos.mindsync.domain.exception.IncorrectPasswordException;
 import com.carlos.mindsync.domain.exception.InvalidCredentialsException;
 import com.carlos.mindsync.domain.exception.InvalidJournalEntryException;
 import com.carlos.mindsync.domain.exception.InvalidUserException;
@@ -44,6 +45,12 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler(InvalidCredentialsException.class)
 	ProblemDetail handleInvalidCredentials(InvalidCredentialsException e) {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, e.getMessage());
+	}
+
+	// 403, not 401: the token is fine, so the client must not think the session has expired.
+	@ExceptionHandler(IncorrectPasswordException.class)
+	ProblemDetail handleIncorrectPassword(IncorrectPasswordException e) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, e.getMessage());
 	}
 
 	@ExceptionHandler({UserNotFoundException.class, JournalEntryNotFoundException.class})

@@ -47,8 +47,8 @@ class UseCaseConfig {
 	}
 
 	@Bean
-	DeleteAccountUseCase deleteAccountUseCase(UserRepositoryPort users) {
-		return new DeleteAccountService(users);
+	DeleteAccountUseCase deleteAccountUseCase(UserRepositoryPort users, PasswordHasherPort passwordHasher) {
+		return new DeleteAccountService(users, passwordHasher);
 	}
 
 	@Bean

@@ -31,6 +31,10 @@ app:
     ai:
       limit: 5
       window: 1m
+    # Per authenticated user: deleting the account asks for the password, so it is also a way to guess it.
+    reauth:
+      limit: 5
+      window: 15m
 
 management:
   endpoints:

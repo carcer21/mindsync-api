@@ -265,7 +265,7 @@ class JournalEntryFlowIntegrationTest {
 		createEntry(ana, entryJson(TODAY.minusDays(1), 4, "SADNESS", null, "\"health\""));
 		String benEntry = createAndGetId(ben, entryJson(TODAY, 9, "JOY", null, "\"rest\""));
 
-		mockMvc.perform(delete("/api/users/me").header("Authorization", bearer(ana)))
+		deleteAccount(ana, PASSWORD)
 				.andExpect(status().isNoContent());
 
 		assertThat(jdbc.queryForObject("select count(*) from users where id = ?::uuid", Integer.class, ana.userId()))
@@ -283,7 +283,7 @@ class JournalEntryFlowIntegrationTest {
 	void deleteAccount_theOldTokenReachesNothing_andTheUserCannotLogInAgain() throws Exception {
 		Session ana = newUser("Ana");
 		createEntry(ana, entryJson(TODAY, 2, "ANXIETY", "private invented note", ""));
-		mockMvc.perform(delete("/api/users/me").header("Authorization", bearer(ana)))
+		deleteAccount(ana, PASSWORD)
 				.andExpect(status().isNoContent());
 
 		// The token is still correctly signed and not expired, but there is nothing behind it.
@@ -291,7 +291,7 @@ class JournalEntryFlowIntegrationTest {
 		mockMvc.perform(get("/api/entries").header("Authorization", bearer(ana)))
 				.andExpect(jsonPath("$.totalElements").value(0));
 		createEntry(ana, entryJson(TODAY, 5, "CALM", null, "")).andExpect(status().isNotFound());
-		mockMvc.perform(delete("/api/users/me").header("Authorization", bearer(ana)))
+		deleteAccount(ana, PASSWORD)
 				.andExpect(status().isNotFound());
 		assertThat(jdbc.queryForObject("select count(*) from journal_entries where user_id = ?::uuid", Integer.class,
 				ana.userId())).isZero();
@@ -303,7 +303,24 @@ class JournalEntryFlowIntegrationTest {
 
 	@Test
 	void deleteAccount_withoutToken_returns401() throws Exception {
-		mockMvc.perform(delete("/api/users/me")).andExpect(status().isUnauthorized());
+		mockMvc.perform(delete("/api/users/me").contentType(MediaType.APPLICATION_JSON).content(passwordJson(PASSWORD)))
+				.andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void deleteAccount_withAWrongPassword_returns403_andDeletesNothing() throws Exception {
+		Session ana = newUser("Ana");
+		String entry = createAndGetId(ana, entryJson(TODAY, 6, "CALM", null, ""));
+
+		deleteAccount(ana, "not-the-password")
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.detail").value("incorrect password"));
+
+		assertThat(jdbc.queryForObject("select count(*) from users where id = ?::uuid", Integer.class, ana.userId()))
+				.isEqualTo(1);
+		assertThat(entryRows(entry)).isEqualTo(1);
+		// The token is still valid: a 403 must not log the user out.
+		mockMvc.perform(get("/api/users/me").header("Authorization", bearer(ana))).andExpect(status().isOk());
 	}
 
 	// ---- other rules through the whole stack
@@ -359,6 +376,15 @@ class JournalEntryFlowIntegrationTest {
 	private ResultActions createEntry(Session session, String body) throws Exception {
 		return mockMvc.perform(post("/api/entries").header("Authorization", bearer(session))
 				.contentType(MediaType.APPLICATION_JSON).content(body));
+	}
+
+	private ResultActions deleteAccount(Session session, String password) throws Exception {
+		return mockMvc.perform(delete("/api/users/me").header("Authorization", bearer(session))
+				.contentType(MediaType.APPLICATION_JSON).content(passwordJson(password)));
+	}
+
+	private static String passwordJson(String password) {
+		return "{\"password\":\"%s\"}".formatted(password);
 	}
 
 	private ResultActions updateEntry(Session session, String id, String body) throws Exception {

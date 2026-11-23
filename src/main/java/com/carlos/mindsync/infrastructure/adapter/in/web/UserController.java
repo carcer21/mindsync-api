@@ -4,10 +4,12 @@ import com.carlos.mindsync.application.port.in.DeleteAccountUseCase;
 import com.carlos.mindsync.application.port.in.GetUserUseCase;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -36,10 +38,11 @@ class UserController {
 	}
 
 	// There is no /api/users/{id}: the only account a user can delete is the one in their token.
-	@Operation(summary = "Delete my account and all my journal entries")
+	@Operation(summary = "Delete my account and all my journal entries",
+			description = "Asks for the password again. A wrong password returns 403, not 401: the token is still valid.")
 	@DeleteMapping("/me")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
-	void deleteMe(@AuthenticationPrincipal Jwt jwt) {
-		deleteAccount.delete(UUID.fromString(jwt.getSubject()));
+	void deleteMe(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody DeleteAccountRequest request) {
+		deleteAccount.delete(UUID.fromString(jwt.getSubject()), request.password());
 	}
 }

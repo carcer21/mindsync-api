@@ -109,7 +109,7 @@ docker compose up -d
 | `POST` | `/api/auth/register` | No | Crear cuenta |
 | `POST` | `/api/auth/login` | No | Iniciar sesión; devuelve un JWT (caduca a los 30 min) |
 | `GET` | `/api/users/me` | Sí | Mi perfil |
-| `DELETE` | `/api/users/me` | Sí | Borrar mi cuenta y todo mi diario (definitivo) |
+| `DELETE` | `/api/users/me` | Sí | Borrar mi cuenta y todo mi diario (definitivo). Pide la contraseña en el cuerpo: `{"password": "..."}` |
 | `POST` | `/api/entries` | Sí | Crear una entrada del diario |
 | `GET` | `/api/entries?page=0&size=20` | Sí | Mis entradas, de la más reciente a la más antigua |
 | `GET` | `/api/entries/{id}` | Sí | Una de mis entradas |
@@ -137,7 +137,7 @@ Emociones admitidas: `JOY`, `CALM`, `GRATITUDE`, `NEUTRAL`, `SADNESS`, `ANXIETY`
 
 Los errores usan siempre el formato estándar `application/problem+json` (RFC 9457); los de validación indican qué campo falla.
 
-Login y registro admiten 10 peticiones por minuto y por IP; el consejo de IA, 5 por minuto y por usuario. Al superarlo se responde `429 Too Many Requests` con la cabecera `Retry-After`.
+Login y registro admiten 10 peticiones por minuto y por IP; el consejo de IA, 5 por minuto y por usuario; borrar la cuenta, 5 intentos cada 15 minutos y por usuario. Al superarlo se responde `429 Too Many Requests` con la cabecera `Retry-After`.
 
 ## Tests
 
@@ -188,6 +188,7 @@ Esta es la parte más importante del proyecto. Audité el backend original de mi
 - Contraseñas con BCrypt; mínimo 8 caracteres y máximo 72 bytes (límite real de BCrypt).
 - Mismo `401` y mismo mensaje para email desconocido y contraseña incorrecta.
 - Límite de intentos por IP en login y registro, para frenar la fuerza bruta. La IP es la de la conexión: un test comprueba que falsificar `X-Forwarded-For` no da un contador nuevo.
+- Borrar la cuenta pide la contraseña otra vez (reautenticación): un token robado no basta para una acción que no se puede deshacer. Si la contraseña no coincide se responde `403`, no `401`, porque el token sigue siendo válido y el cliente no debe cerrar la sesión. Ese endpoint tiene su propio límite por usuario: si no, serviría para adivinar la contraseña con un token robado.
 
 ### API3 · Exposición excesiva de datos
 
@@ -244,7 +245,6 @@ Prefiero dejarlas escritas a que parezca que no las he visto:
 
 - **El límite de peticiones es sencillo y vive en memoria.** Los contadores se pierden al reiniciar y no se comparten entre instancias: con más de una haría falta Redis o un gateway. Detrás de un proxy inverso todos los clientes llegarían con la misma IP (habría que configurar los proxies de confianza). Al ser de ventana fija permite una ráfaga de hasta el doble justo en el cambio de ventana. Y al contar por IP no frena un ataque repartido entre muchas IP contra una misma cuenta.
 - **Sin refresh token ni revocación.** Un token robado vale hasta que caduca (30 min). Lo mismo pasa con el token de una cuenta borrada: sigue siendo válido, pero ya no hay datos detrás y cualquier intento de leer o escribir responde vacío o `404`.
-- **Borrar la cuenta no pide la contraseña otra vez.** Con un token robado se podría borrar la cuenta. Lo correcto sería volver a autenticar antes de una acción destructiva.
 - **Swagger UI y `/v3/api-docs` son públicos.** Cómodo para una demo; en producción habría que desactivarlos (`springdoc.api-docs.enabled=false`, `springdoc.swagger-ui.enabled=false`) o protegerlos.
 - **Las notas se guardan sin cifrar** en la base de datos.
 - **La defensa contra *prompt injection* es parcial.** Por eso la respuesta de la IA solo se muestra, nunca se ejecuta ni se usa para tomar decisiones.
@@ -253,7 +253,6 @@ Prefiero dejarlas escritas a que parezca que no las he visto:
 
 ## Próximos pasos
 
-- Pedir la contraseña antes de borrar la cuenta.
 - Filtros en el listado.
 - Cliente Android.
 
