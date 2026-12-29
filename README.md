@@ -90,8 +90,8 @@ cp .env.example .env
 | `GEMINI_API_KEY` | Clave de Google AI Studio. **Opcional**: sin ella, el consejo de IA devuelve un texto de reserva |
 
 ```bash
-# 2. Base de datos
-docker compose up -d
+# 2. Solo la base de datos
+docker compose up -d postgres
 
 # 3. Aplicación (Flyway crea las tablas al arrancar)
 ./mvnw spring-boot:run        # en Windows: .\mvnw.cmd spring-boot:run
@@ -101,6 +101,23 @@ docker compose up -d
 - Documentación interactiva: `http://localhost:8080/swagger-ui.html` (haz login, pulsa **Authorize** y pega el `accessToken`)
 
 `.env` está en `.gitignore`: ningún secreto se sube al repositorio.
+
+## Ejecutar con Docker
+
+Solo hace falta **Docker** (ni Java ni Maven). Con el `.env` relleno como en el apartado anterior:
+
+```bash
+docker compose up --build
+```
+
+Levanta PostgreSQL, espera a que esté sano y arranca la API en `http://localhost:8080`.
+
+- **Otro puerto**: añade `PORT=9090` al `.env`.
+- `DB_URL` no se usa aquí: dentro de Docker, la API se conecta a la base de datos por el nombre del servicio (`postgres`).
+- Si falta una variable obligatoria, Compose no arranca y dice cuál es.
+- **Parar**: `docker compose down`. Los datos siguen en el volumen `pgdata` (no añadas `-v`: lo borraría).
+
+La imagen no ejecuta los tests, porque necesitan Docker (Testcontainers): pásalos antes con `./mvnw verify`.
 
 ## Endpoints
 
