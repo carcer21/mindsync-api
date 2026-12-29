@@ -13,5 +13,6 @@ WORKDIR /app
 RUN addgroup -S app && adduser -S app -G app
 COPY --from=build /build/target/*.jar app.jar
 USER app
+ENV SPRING_PROFILES_ACTIVE=prod
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "app.jar"]

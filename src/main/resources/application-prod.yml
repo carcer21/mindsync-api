@@ -1,0 +1,36 @@
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 5
+      # Neon sleeps after 5 minutes without queries and drops its connections. Close idle ones before that,
+      # and do not ping them: the default keepalive (2 minutes) could keep Neon awake and use up its free hours.
+      minimum-idle: 0
+      idle-timeout: 120000 # ms: 2 minutes
+      keepalive-time: 0
+      data-source-properties:
+        # verify-full: encrypted, and the certificate must be valid for that host name.
+        sslmode: ${DB_SSLMODE:verify-full}
+        # Trust the public authorities that Java already knows, instead of a root.crt file.
+        sslfactory: org.postgresql.ssl.DefaultJavaSSLFactory
+        # PostgreSQL error details repeat row values (emails, notes): keep them out of the logs.
+        logServerErrorDetail: false
+  web:
+    error:
+      include-message: never
+      include-binding-errors: never
+      include-stacktrace: never
+      include-exception: false
+
+server:
+  tomcat:
+    remoteip:
+      # Header with the client IP, for the per-IP limit. Empty: use the address of the connection.
+      # Set it only if every request goes through a proxy that controls this header, or clients could forge it.
+      remote-ip-header: ${CLIENT_IP_HEADER:}
+
+logging:
+  level:
+    root: INFO
