@@ -2,6 +2,10 @@
 
 [![CI](https://github.com/carcer21/mindsync-api/actions/workflows/ci.yml/badge.svg)](https://github.com/carcer21/mindsync-api/actions/workflows/ci.yml)
 
+**[Probar la demo (Swagger UI)](https://mindsync-api-lmuo.onrender.com/swagger-ui/index.html)**
+
+> **Antes de entrar:** la primera visita puede tardar más de un minuto, porque el servidor gratuito se duerme si nadie lo usa. Es una demo pública: **no introduzcas datos reales**.
+
 Backend de **MindSync**, un diario emocional: cada día registras tu energía, tu emoción y unas notas, y la aplicación te devuelve estadísticas y un análisis generado con IA (Google Gemini).
 
 Este repositorio es la **segunda versión** del backend de mi Trabajo de Fin de Grado (DAM). La primera funcionaba, pero al auditarla contra el [OWASP API Security Top 10](https://owasp.org/API-Security/editions/2023/en/0x11-t10/) encontré fallos graves. La v2 la he reescrito desde cero con dos objetivos: **arquitectura hexagonal** y **seguridad bien hecha y demostrada con tests**.
@@ -121,7 +125,7 @@ La imagen no ejecuta los tests, porque necesitan Docker (Testcontainers): pásal
 
 ## Despliegue
 
-Pensado para [Render](https://render.com) (plan gratis, con el `Dockerfile` del repositorio) y PostgreSQL en [Neon](https://neon.com). La imagen usa el perfil `prod`: exige TLS con la base de datos, no enseña errores internos y no escribe datos personales en los logs.
+Desplegada en [Render](https://render.com) (plan gratis, con el `Dockerfile` del repositorio) y PostgreSQL en [Neon](https://neon.com). La imagen usa el perfil `prod`: exige TLS con la base de datos, no enseña errores internos y no escribe datos personales en los logs.
 
 Variables que hay que definir en el panel del hosting, nunca en el repositorio:
 
@@ -140,6 +144,15 @@ Variables que hay que definir en el panel del hosting, nunca en el repositorio:
 - **IP del cliente**: Render pone Cloudflare delante. `X-Forwarded-For` se puede falsificar en parte, así que el límite por IP usa `CF-Connecting-IP`, que escribe Cloudflare. No definas `CLIENT_IP_HEADER` en un hosting sin Cloudflare: cualquiera podría inventarse esa cabecera.
 - **Neon se duerme** tras 5 minutos sin consultas. La API cierra antes las conexiones inactivas y abre otra cuando hace falta; la primera petición tarda algo más.
 - **Arranque**: con los límites del plan gratis (512 MB y 0.1 CPU), medido en local: unos 85 segundos y 222 MB de memoria.
+
+Comprobado en la demo desplegada:
+
+| Prueba | Resultado |
+|---|---|
+| Petición sin token | `401` |
+| Login fallido número 11 en un minuto | `429` |
+| Lo mismo, cambiando `X-Forwarded-For` en cada petición | `429` |
+| Petición que envía su propia `CF-Connecting-IP` | `403` |
 
 ## Endpoints
 
