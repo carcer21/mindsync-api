@@ -98,7 +98,7 @@ docker compose up -d postgres
 ```
 
 - API: `http://localhost:8080`
-- Documentación interactiva: `http://localhost:8080/swagger-ui.html` (haz login, pulsa **Authorize** y pega el `accessToken`)
+- Documentación interactiva: añade `SWAGGER_ENABLED=true` al `.env` y abre `http://localhost:8080/swagger-ui.html` (haz login, pulsa **Authorize** y pega el `accessToken`)
 
 `.env` está en `.gitignore`: ningún secreto se sube al repositorio.
 
@@ -118,6 +118,28 @@ Levanta PostgreSQL, espera a que esté sano y arranca la API en `http://localhos
 - **Parar**: `docker compose down`. Los datos siguen en el volumen `pgdata` (no añadas `-v`: lo borraría).
 
 La imagen no ejecuta los tests, porque necesitan Docker (Testcontainers): pásalos antes con `./mvnw verify`.
+
+## Despliegue
+
+Pensado para [Render](https://render.com) (plan gratis, con el `Dockerfile` del repositorio) y PostgreSQL en [Neon](https://neon.com). La imagen usa el perfil `prod`: exige TLS con la base de datos, no enseña errores internos y no escribe datos personales en los logs.
+
+Variables que hay que definir en el panel del hosting, nunca en el repositorio:
+
+| Variable | Obligatoria | Qué poner |
+|---|---|---|
+| `DB_URL` | Sí | `jdbc:postgresql://<host>/<base>`, sin usuario, contraseña ni parámetros. En Neon, el host directo (sin `-pooler`), porque Flyway migra al arrancar |
+| `DB_USER`, `DB_PASSWORD` | Sí | Credenciales de la base de datos |
+| `JWT_SECRET` | Sí | Uno nuevo, distinto del local: `openssl rand -base64 32` |
+| `CLIENT_IP_HEADER` | En Render, sí | `CF-Connecting-IP` |
+| `GEMINI_API_KEY` | No | Sin ella, el consejo de IA devuelve un texto de reserva |
+| `SWAGGER_ENABLED` | No | `true` para publicar Swagger UI. Apagado por defecto |
+
+`PORT` lo pone Render. `DB_SSLMODE` no hace falta: por defecto es `verify-full` (cifrado y certificado comprobado).
+
+- **Comprobación de salud**: `/livez`. Responde solo `{"status":"UP"}` y no consulta la base de datos, así no la mantiene despierta.
+- **IP del cliente**: Render pone Cloudflare delante. `X-Forwarded-For` se puede falsificar en parte, así que el límite por IP usa `CF-Connecting-IP`, que escribe Cloudflare. No definas `CLIENT_IP_HEADER` en un hosting sin Cloudflare: cualquiera podría inventarse esa cabecera.
+- **Neon se duerme** tras 5 minutos sin consultas. La API cierra antes las conexiones inactivas y abre otra cuando hace falta; la primera petición tarda algo más.
+- **Arranque**: con los límites del plan gratis (512 MB y 0.1 CPU), medido en local: unos 85 segundos y 222 MB de memoria.
 
 ## Endpoints
 
@@ -162,7 +184,7 @@ Login y registro admiten 10 peticiones por minuto y por IP; el consejo de IA, 5 
 ./mvnw verify
 ```
 
-- **317 tests**: unitarios (dominio y servicios), de capa (`@WebMvcTest`, `@DataJpaTest`), de integración con la aplicación completa y de arquitectura.
+- **337 tests**: unitarios (dominio y servicios), de capa (`@WebMvcTest`, `@DataJpaTest`), de integración con la aplicación completa y de arquitectura.
 - **La arquitectura también se prueba** (ArchUnit): `domain` solo puede depender de sí mismo y del JDK; `application`, además, de `domain`. Un `import` de Spring o de `infrastructure` en el núcleo rompe el build.
 - La base de datos de los tests es un **PostgreSQL real** en Docker (Testcontainers), no H2.
 - Gemini se sustituye por un servidor HTTP falso o un mock.
@@ -200,11 +222,11 @@ Esta es la parte más importante del proyecto. Audité el backend original de mi
 - El login respondía distinto si el email no existía (`404`) o si la contraseña era incorrecta (`401`): permitía averiguar qué emails estaban registrados.
 
 **v2.**
-- Spring Security sin estado; todas las rutas exigen un JWT salvo registro, login, health y documentación.
+- Spring Security sin estado; todas las rutas exigen un JWT salvo registro, login, `/livez` y la documentación (si está encendida).
 - JWT firmado con HS256, algoritmo fijado, emisor y caducidad (30 min) validados. Tests con token caducado, con firma falsa y con `alg: none`.
 - Contraseñas con BCrypt; mínimo 8 caracteres y máximo 72 bytes (límite real de BCrypt).
 - Mismo `401` y mismo mensaje para email desconocido y contraseña incorrecta.
-- Límite de intentos por IP en login y registro, para frenar la fuerza bruta. La IP es la de la conexión: un test comprueba que falsificar `X-Forwarded-For` no da un contador nuevo.
+- Límite de intentos por IP en login y registro, para frenar la fuerza bruta. La IP es la de la conexión o, detrás de Cloudflare, la de `CF-Connecting-IP`: hay tests que comprueban que falsificar `X-Forwarded-For` no da un contador nuevo.
 - Borrar la cuenta pide la contraseña otra vez (reautenticación): un token robado no basta para una acción que no se puede deshacer. Si la contraseña no coincide se responde `403`, no `401`, porque el token sigue siendo válido y el cliente no debe cerrar la sesión. Ese endpoint tiene su propio límite por usuario: si no, serviría para adivinar la contraseña con un token robado.
 
 ### API3 · Exposición excesiva de datos
@@ -244,7 +266,7 @@ Borrar la cuenta elimina de verdad al usuario, sus entradas y sus etiquetas (`ON
 - La clave de Gemini va en la cabecera `x-goog-api-key`, y un test comprueba que no aparece ni en la URL ni en los logs.
 - Sin CORS abierto: no hay ninguna configuración CORS, así que el navegador bloquea las llamadas desde otros orígenes.
 - Esquema versionado con Flyway y `ddl-auto: validate`; restricciones en la BD (`UNIQUE`, `CHECK`, claves foráneas).
-- Actuator expone solo `health`, sin detalles.
+- Lo único público de Actuator es `/livez`, sin detalles.
 - CI con permisos mínimos y acciones fijadas por hash de commit.
 
 ### API10 · Consumo inseguro de APIs de terceros
@@ -260,9 +282,9 @@ Borrar la cuenta elimina de verdad al usuario, sus entradas y sus etiquetas (`ON
 
 Prefiero dejarlas escritas a que parezca que no las he visto:
 
-- **El límite de peticiones es sencillo y vive en memoria.** Los contadores se pierden al reiniciar y no se comparten entre instancias: con más de una haría falta Redis o un gateway. Detrás de un proxy inverso todos los clientes llegarían con la misma IP (habría que configurar los proxies de confianza). Al ser de ventana fija permite una ráfaga de hasta el doble justo en el cambio de ventana. Y al contar por IP no frena un ataque repartido entre muchas IP contra una misma cuenta.
+- **El límite de peticiones es sencillo y vive en memoria.** Los contadores se pierden al reiniciar y no se comparten entre instancias: con más de una haría falta Redis o un gateway. Detrás de un proxy hay que indicar qué cabecera lleva la IP real (`CLIENT_IP_HEADER`); si no, todos los clientes comparten contador. Al ser de ventana fija permite una ráfaga de hasta el doble justo en el cambio de ventana. Y al contar por IP no frena un ataque repartido entre muchas IP contra una misma cuenta.
 - **Sin refresh token ni revocación.** Un token robado vale hasta que caduca (30 min). Lo mismo pasa con el token de una cuenta borrada: sigue siendo válido, pero ya no hay datos detrás y cualquier intento de leer o escribir responde vacío o `404`.
-- **Swagger UI y `/v3/api-docs` son públicos.** Cómodo para una demo; en producción habría que desactivarlos (`springdoc.api-docs.enabled=false`, `springdoc.swagger-ui.enabled=false`) o protegerlos.
+- **Swagger UI y `/v3/api-docs` son públicos si se encienden.** Están apagados por defecto (`SWAGGER_ENABLED`); en la demo se encienden a propósito.
 - **Las notas se guardan sin cifrar** en la base de datos.
 - **La defensa contra *prompt injection* es parcial.** Por eso la respuesta de la IA solo se muestra, nunca se ejecuta ni se usa para tomar decisiones.
 - **Fechas en UTC.** "Hoy" es el día UTC; la racha se calcula sobre 90 días como máximo.
