@@ -12,6 +12,10 @@ spring:
   flyway:
     enabled: true
 
+server:
+  # Hosting platforms usually choose the port and pass it in PORT.
+  port: ${PORT:8080}
+
 app:
   jwt:
     secret: ${JWT_SECRET}
