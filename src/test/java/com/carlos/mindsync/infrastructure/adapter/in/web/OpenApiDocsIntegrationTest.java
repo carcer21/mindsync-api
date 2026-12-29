@@ -11,6 +11,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
@@ -18,7 +19,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = { "app.gemini.api-key=", "app.gemini.base-url=http://127.0.0.1:1" })
+@SpringBootTest(properties = { "app.gemini.api-key=", "app.gemini.base-url=http://127.0.0.1:1",
+		"SWAGGER_ENABLED=true" })
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Import(TestcontainersConfiguration.class)
@@ -32,9 +34,15 @@ class OpenApiDocsIntegrationTest {
 	private String docs() throws Exception {
 		if (docs == null) {
 			docs = mockMvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
-					.andReturn().getResponse().getContentAsString();
+					.andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
 		}
 		return docs;
+	}
+
+	@Test
+	void warnsThatThisIsAPublicDemo() throws Exception {
+		assertThat(JsonPath.<String>read(docs(), "$.info.description"))
+				.contains("Demo pública: no introduzcas datos reales");
 	}
 
 	@Test
