@@ -10,6 +10,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.nio.charset.StandardCharsets;
@@ -20,6 +21,7 @@ import java.util.Base64;
 import java.util.UUID;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
@@ -40,8 +42,15 @@ class SecurityConfigTest {
 	private JwtEncoder jwtEncoder;
 
 	@Test
-	void health_isPublic() throws Exception {
-		mockMvc.perform(get("/actuator/health")).andExpect(status().isOk());
+	void livez_isPublic_andShowsNoDetails() throws Exception {
+		mockMvc.perform(get("/livez")).andExpect(status().isOk())
+				.andExpect(content().json("{\"status\":\"UP\"}", JsonCompareMode.STRICT));
+	}
+
+	@Test
+	void fullHealth_whichQueriesTheDatabase_isNotPublic() throws Exception {
+		mockMvc.perform(get("/actuator/health")).andExpect(status().isUnauthorized());
+		mockMvc.perform(get("/readyz")).andExpect(status().isUnauthorized());
 	}
 
 	@Test

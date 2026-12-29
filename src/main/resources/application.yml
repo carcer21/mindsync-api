@@ -48,3 +48,6 @@ management:
   endpoint:
     health:
       show-details: never
+      probes:
+        # /livez: only says that the app is alive. It does not query the database, so it never wakes it up.
+        add-additional-paths: true
