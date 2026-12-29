@@ -12,6 +12,10 @@ spring:
   flyway:
     enabled: true
 
+server:
+  # Hosting platforms usually choose the port and pass it in PORT.
+  port: ${PORT:8080}
+
 app:
   jwt:
     secret: ${JWT_SECRET}
@@ -44,3 +48,13 @@ management:
   endpoint:
     health:
       show-details: never
+      probes:
+        # /livez: only says that the app is alive. It does not query the database, so it never wakes it up.
+        add-additional-paths: true
+
+# Off unless SWAGGER_ENABLED=true: the documentation is public, so showing it must be a choice.
+springdoc:
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:false}
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:false}

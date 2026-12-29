@@ -20,7 +20,8 @@ class OpenApiConfig {
 						.title("MindSync API")
 						.version("2.0")
 						.description("Emotional journal with AI-generated advice. Log in at POST /api/auth/login, "
-								+ "then press Authorize and paste the accessToken (without the word Bearer)."))
+								+ "then press Authorize and paste the accessToken (without the word Bearer). "
+								+ "Demo pública: no introduzcas datos reales."))
 				.components(new Components().addSecuritySchemes(BEARER_SCHEME, new SecurityScheme()
 						.type(SecurityScheme.Type.HTTP)
 						.scheme("bearer")
